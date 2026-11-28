@@ -1,37 +1,19 @@
-name: Build Android APK
+- name: Build Android APK
+  shell: bash
+  run: |
+    echo "Searching for Gradle project..."
+    find . -maxdepth 6 -name gradlew -type f
 
-on:
-  push:
-    branches: [main]
-    tags: ['v*']
-  workflow_dispatch:
+    GRADLEW=$(find . -type f -name gradlew -print -quit)
 
-permissions:
-  contents: write
+    if [ -z "$GRADLEW" ]; then
+      echo "ERROR: gradlew not found!"
+      echo "Project files:"
+      find . -maxdepth 4 -type f | head -200
+      exit 1
+    fi
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-      - name: Unzip project
-        run: unzip -q smart-accountant-android-updated.zip
-      - name: Build debug APK
-        working-directory: smart-accountant/android
-        run: gradle assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: smart-accountant-apk
-          path: smart-accountant/android/app/build/outputs/apk/debug/app-debug.apk
-      - name: Attach APK to release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: smart-accountant/android/app/build/outputs/apk/debug/app-debug.apk
+    PROJECT_DIR=$(dirname "$GRADLEW")
+    cd "$PROJECT_DIR"
+    chmod +x gradlew
+    ./gradlew assembleDebug --no-daemon
