@@ -1,43 +1,47 @@
-
-name: Build Android APK
+name: Build Hesabdar APK
 
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [ main, master ]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
+    env:
+      JAVA_TOOL_OPTIONS: -Dfile.encoding=UTF-8
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Find Android project
+      - name: Unzip project
         run: |
-          echo "Repository files:"
-          find . -maxdepth 4 -type f | head -200
-          echo "Searching for gradlew..."
-          find . -type f -name gradlew
-
-      - name: Build APK
-        run: |
-          GRADLEW=$(find . -type f -name gradlew -print -quit)
-
-          if [ -z "$GRADLEW" ]; then
-            echo "ERROR: No gradlew found in repository."
-            exit 1
+          if [ -f Hesabdar.zip ]; then
+            rm -rf _proj && mkdir _proj
+            unzip -o -q Hesabdar.zip -d _proj
+            ROOT=$(dirname "$(find _proj -name settings.gradle | head -1)")
+          else
+            ROOT=.
           fi
+          echo "ROOT=$ROOT" >> "$GITHUB_ENV"
 
-          PROJECT_DIR=$(dirname "$GRADLEW")
-          cd "$PROJECT_DIR"
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/setup-java@v4
         with:
-          name: Smart-account-APK
-          path: "**/build/outputs/apk/debug/*.apk"
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.5'
+
+      - name: Accept Android licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: Build debug APK
+        run: |
+          cd "$ROOT"
+          gradle assembleDebug --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Hesabdar-APK
+          path: ${{ env.ROOT }}/app/build/outputs/apk/debug/app-debug.apk
